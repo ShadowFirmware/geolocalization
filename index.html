@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="description" content="PWA de geolocalización consciente con patrón de pre-permiso y Plan B manual.">
+  <title>Geo Consciente · PWA</title>
+
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Geo PWA">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="encabezado">
+    <h1>Reporte técnico con ubicación</h1>
+    <p class="sub">Geolocalización consciente · <span id="estado-red">en línea</span></p>
+  </header>
+
+  <main class="contenedor">
+
+    <!-- Instalación de la PWA -->
+    <section id="tarjeta-instalar" class="tarjeta tarjeta-info" hidden>
+      <h2>Instala la app</h2>
+      <p id="texto-instalar" class="pequeno">Agrégala a tu pantalla de inicio para usarla como aplicación, incluso sin conexión.</p>
+      <button id="btn-instalar" class="btn btn-primario" type="button">⬇️ Instalar aplicación</button>
+    </section>
+
+    <!-- Formulario de reporte (consumidor del helper) -->
+    <section class="tarjeta">
+      <h2>1. Datos del reporte</h2>
+      <form id="form-reporte" novalidate>
+        <label for="campo-titulo">Título de la incidencia</label>
+        <input id="campo-titulo" name="titulo" type="text" placeholder="Ej. Falla en luminaria" required>
+
+        <label for="campo-descripcion">Descripción</label>
+        <textarea id="campo-descripcion" name="descripcion" rows="3" placeholder="Describe brevemente el problema"></textarea>
+      </form>
+    </section>
+
+    <!-- Acción principal -->
+    <section class="tarjeta">
+      <h2>2. Ubicación</h2>
+      <p class="muted">Estado del permiso: <strong id="estado-permiso">consultando…</strong></p>
+
+      <label class="interruptor">
+        <input type="checkbox" id="chk-alta-precision" checked>
+        <span>Solicitar alta precisión (<code>enableHighAccuracy</code>)</span>
+      </label>
+      <p class="muted pequeno" id="aviso-plataforma"></p>
+
+      <button id="btn-adjuntar" class="btn btn-primario" type="button">📍 Adjuntar mi ubicación</button>
+    </section>
+
+    <!-- Tarjeta de Pre-Permiso (oculta hasta que estado === 'prompt') -->
+    <section id="tarjeta-prepermiso" class="tarjeta tarjeta-info" hidden>
+      <h2>¿Por qué pedimos tu ubicación?</h2>
+      <p>Usaremos tus coordenadas <strong>una sola vez</strong> para:</p>
+      <ul>
+        <li>Adjuntarlas al reporte técnico para que el equipo llegue al lugar exacto.</li>
+        <li>Calcular la sucursal de atención más cercana.</li>
+      </ul>
+      <p class="muted pequeno">No rastreamos tu ubicación en segundo plano. Tras pulsar el botón, tu navegador mostrará su propio aviso de permiso.</p>
+      <div class="fila-botones">
+        <button id="btn-confirmar-ubicacion" class="btn btn-primario" type="button">Compartir mi ubicación</button>
+        <button id="btn-prefiero-manual" class="btn btn-secundario" type="button">Prefiero escribir mi zona</button>
+      </div>
+    </section>
+
+    <!-- Indicador de carga -->
+    <section id="tarjeta-cargando" class="tarjeta" hidden>
+      <div class="cargando"><span class="spinner" aria-hidden="true"></span><span id="texto-cargando">Obteniendo coordenadas…</span></div>
+    </section>
+
+    <!-- Mensaje de error -->
+    <div id="mensaje-error" class="alerta alerta-error" role="alert" hidden></div>
+
+    <!-- Resultado -->
+    <section id="tarjeta-resultado" class="tarjeta" hidden>
+      <h2>Ubicación obtenida</h2>
+      <div id="insignia-precision" class="insignia"></div>
+      <p id="detalle-precision" class="muted pequeno"></p>
+      <dl class="datos">
+        <dt>Latitud</dt><dd id="res-lat">—</dd>
+        <dt>Longitud</dt><dd id="res-lon">—</dd>
+        <dt>Precisión (accuracy)</dt><dd id="res-precision">—</dd>
+        <dt>Altitud</dt><dd id="res-altitud">—</dd>
+        <dt>Hora de la lectura</dt><dd id="res-hora">—</dd>
+      </dl>
+      <div class="barra-precision" aria-hidden="true"><div id="barra-relleno"></div></div>
+      <p class="pequeno"><a id="enlace-mapa" href="#" target="_blank" rel="noopener">Ver en OpenStreetMap ↗</a></p>
+    </section>
+
+    <!-- Plan B: Selector manual -->
+    <section id="tarjeta-manual" class="tarjeta tarjeta-planb" hidden>
+      <h2>Plan B · Indica tu zona manualmente</h2>
+      <div id="instrucciones-reactivar" class="alerta alerta-aviso" hidden></div>
+      <label for="select-zona">Zona / ciudad</label>
+      <select id="select-zona">
+        <option value="">— Selecciona una zona —</option>
+        <option value="cuernavaca-centro">Cuernavaca · Centro</option>
+        <option value="cuernavaca-norte">Cuernavaca · Norte</option>
+        <option value="emiliano-zapata">Emiliano Zapata</option>
+        <option value="jiutepec">Jiutepec</option>
+        <option value="temixco">Temixco</option>
+        <option value="cuautla">Cuautla</option>
+        <option value="cdmx">Ciudad de México</option>
+        <option value="otra">Otra (especificar abajo)</option>
+      </select>
+      <label for="campo-direccion">Dirección o referencia (opcional)</label>
+      <input id="campo-direccion" type="text" placeholder="Calle, número, colonia o punto de referencia">
+      <div class="fila-botones">
+        <button id="btn-usar-zona" class="btn btn-primario" type="button">Usar esta zona</button>
+        <button id="btn-reintentar" class="btn btn-secundario" type="button">Reintentar GPS</button>
+      </div>
+    </section>
+
+    <!-- Envío -->
+    <section class="tarjeta">
+      <h2>3. Enviar</h2>
+      <p class="muted pequeno" id="resumen-ubicacion">Aún no se ha adjuntado ninguna ubicación.</p>
+      <button id="btn-enviar" class="btn btn-primario" type="button" disabled>Enviar reporte</button>
+      <pre id="salida-paquete" class="salida" hidden></pre>
+    </section>
+
+    <!-- Segundo consumidor del helper -->
+    <section class="tarjeta">
+      <h2>Sucursales cercanas</h2>
+      <p class="muted pequeno">Ejemplo de reutilización: lectura rápida de baja precisión (<code>enableHighAccuracy: false</code>, caché 60 s).</p>
+      <button id="btn-sucursales" class="btn btn-secundario" type="button">Buscar sucursal más cercana</button>
+      <ol id="lista-sucursales" class="lista"></ol>
+    </section>
+
+  </main>
+
+  <footer class="pie">
+    <p>PWA · Vanilla JS · Sin async/await · Sin librerías externas</p>
+  </footer>
+
+  <!-- Orden de carga: primero el helper, después la lógica de UI -->
+  <script src="./geo-helper.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
